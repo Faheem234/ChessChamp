@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>ChessChamp - Chess Game</title>
+
+<!-- Chess.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #171923;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+h1 {
+    margin: 10px 0 22px;
+    font-size: 30px;
+}
+
+.game-container {
+    width: 100%;
+    max-width: 550px;
+    margin: auto;
+}
+
+.settings {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+}
+
+label {
+    font-size: 14px;
+}
+
+select {
+    background: #303746;
+    color: white;
+    border: 1px solid #566078;
+    border-radius: 6px;
+    padding: 11px;
+    font-size: 14px;
+}
+
+select:disabled {
+    opacity: 0.4;
+}
+
+#status {
+    margin: 15px 0;
+    font-size: 19px;
+    min-height: 25px;
+}
+
+#chessboard {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border: 5px solid #333;
+}
+
+.square {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    aspect-ratio: 1 / 1;
+    font-size: clamp(23px, 8vw, 52px);
+    cursor: pointer;
+    user-select: none;
+}
+
+.light {
+    background: #f0d9b5;
+}
+
+.dark {
+    background: #b58863;
+}
+
+.white-piece {
+    color: #fff;
+    -webkit-text-stroke: 1px #333;
+    text-shadow: 1px 2px 3px #222;
+}
+
+.black-piece {
+    color: #171717;
+    -webkit-text-stroke: 1px #eee;
+}
+
+.selected {
+    background: #eab308 !important;
+}
+
+.highlight::after {
+    content: "";
+    position: absolute;
+    width: 25%;
+    height: 25%;
+    background: #278044;
+    border-radius: 50%;
+}
+
+.highlight.capture::after {
+    width: 85%;
+    height: 85%;
+    background: transparent;
+    border: 5px solid #278044;
+}
+
+.checked {
+    background: #e74c3c !important;
+}
+
+.buttons {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+button {
+    background: #299d55;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 12px 25px;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+button:hover {
+    background: #218344;
+}
+
+#undo {
+    background: #526078;
+}
+
+.info {
+    margin-top: 18px;
+    padding: 14px;
+    background: #252c3b;
+    border-radius: 8px;
+    color: #ddd;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+@media(max-width: 450px) {
+    body {
+        padding: 10px;
+    }
+
+    h1 {
+        font-size: 24px;
+    }
+
+    .square {
+        font-size: 9vw;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<h1>♟ ChessChamp</h1>
+
+<div class="game-container">
+
+    <!-- GAME SETTINGS -->
+
+    <div class="settings">
+
+        <label for="gameMode">Game Mode:</label>
+
+        <select id="gameMode" onchange="changeMode()">
+
+            <option value="computer">
+                Player vs Computer
+            </option>
+
+            <option value="twoPlayer">
+                Player vs Player
+            </option>
+
+        </select>
+
+        <label for="difficulty">AI Level:</label>
+
+        <select id="difficulty" onchange="changeDifficulty()">
+
+            <option value="1">Level 1 - Very Easy</option>
+            <option value="2">Level 2 - Easy</option>
+            <option value="3" selected>Level 3 - Medium</option>
+            <option value="4">Level 4 - Hard</option>
+            <option value="5">Level 5 - Expert</option>
+            <option value="6">Level 6 - Master</option>
+
+        </select>
+
+    </div>
+
+    <!-- GAME STATUS -->
+
+    <h2 id="status">Your Turn (White)</h2>
+
+    <!-- CHESSBOARD -->
+
+    <div id="chessboard"></div>
+
+    <!-- BUTTONS -->
+
+    <div class="buttons">
+
+        <button id="undo" onclick="undoMove()">
+            Undo
+        </button>
+
+        <button onclick="restartGame()">
+            Restart
+        </button>
+
+    </div>
+
+    <!-- INFORMATION -->
+
+    <div class="info">
+
+        <p id="playerInfo">
+            You: White ♔ | Computer: Black ♚
+        </p>
+
+        <p id="levelInfo">
+            Medium Difficulty
+        </p>
+
+        <p id="moveInfo">
+            Moves: 0
+        </p>
+
+    </div>
+
+</div>
+
+
+<script>
+
+// =====================================
+// 1. INITIALIZE GAME
+// =====================================
+
+if (typeof Chess === "undefined") {
+    document.getElementById("status").textContent =
+        "Chess library failed to load. Check internet connection.";
+    throw new Error("Chess.js not loaded");
+}
+
+const game = new Chess();
+
+const board = document.getElementById("chessboard");
+const statusText = document.getElementById("status");
+
+let selectedSquare = null;
+let history = [];
+let computerThinking = false;
+let gameToken = 0;
+
+
+// Chess piece symbols
+
+const pieces = {
+
+    w: {
+        k: "♔",
+        q: "♕",
+        r: "♖",
+        b: "♗",
+        n: "♘",
+        p: "♙"
+    },
+
+    b: {
+        k: "♚",
+        q: "♛",
+        r: "♜",
+        b: "♝",
+        n: "♞",
+        p: "♟"
+    }
+
+};
+
+
+// Piece values
+
+const pieceValues = {
+    p: 100,
+    n: 320,
+    b: 330,
+    r: 500,
+    q: 900,
+    k: 20000
+};
+
+
+// =====================================
+// 2. CREATE CHESSBOARD
+// =====================================
+
+function createBoard() {
+
+    board.innerHTML = "";
+
+    const position = game.board();
+
+    const legalTargets = selectedSquare
+        ? game.moves({
+            square: selectedSquare,
+            verbose: true
+        })
+        : [];
+
+    let checkedKing = null;
+
+    if (game.in_check()) {
+
+        const kingColor = game.turn();
+
+        for (let r = 0; r < 8; r++) {
+
+            for (let c = 0; c < 8; c++) {
+
+                const p = position[r][c];
+
+                if (p && p.type === "k" &&
+                    p.color === kingColor) {
+
+                    checkedKing =
+                        "abcdefgh"[c] + (8 - r);
+                }
+            }
+        }
+    }
+
+    for (let row = 0; row < 8; row++) {
+
+        for (let col = 0; col < 8; col++) {
+
+            const square = document.createElement("div");
+
+            const squareName =
+                "abcdefgh"[col] + (8 - row);
+
+            square.classList.add("square");
+
+            square.classList.add(
+                (row + col) % 2 === 0
+                    ? "light"
+                    : "dark"
+            );
+
+            if (selectedSquare === squareName) {
+                square.classList.add("selected");
+            }
+
+            const target = legalTargets.find(
+                move => move.to === squareName
+            );
+
+            if (target) {
+
+                square.classList.add("highlight");
+
+                if (position[row][col]) {
+                    square.classList.add("capture");
+                }
+            }
+
+            if (checkedKing === squareName) {
+                square.classList.add("checked");
+            }
+
+            const piece = position[row][col];
+
+            if (piece) {
+
+                square.textContent =
+                    pieces[piece.color][piece.type];
+
+                square.classList.add(
+                    piece.color === "w"
+                        ? "white-piece"
+                        : "black-piece"
+                );
+            }
+
+            square.addEventListener("click", () => {
+                handleSquareClick(squareName);
+            });
+
+            board.appendChild(square);
+        }
+    }
+
+    updateStatus();
+}
+
+
+// =====================================
+// 3. PLAYER MOVEMENT
+// =====================================
+
+function handleSquareClick(square) {
+
+    if (game.game_over() || computerThinking) {
+        return;
+    }
+
+    const mode =
+        document.getElementById("gameMode").value;
+
+    // Only White is controlled by the human
+    // in Player vs Computer mode.
+
+    if (mode === "computer" && game.turn() !== "w") {
+        return;
+    }
+
+    const piece = game.get(square);
+
+    if (selectedSquare === null) {
+
+        if (piece && piece.color === game.turn()) {
+            selectedSquare = square;
+        }
+
+    } else {
+
+        if (selectedSquare === square) {
+
+            selectedSquare = null;
+            createBoard();
+            return;
+        }
+
+        const previousPosition = game.fen();
+
+        let move = null;
+
+        try {
+
+            move = game.move({
+                from: selectedSquare,
+                to: square,
+                promotion: "q"
+            });
+
+        } catch (error) {
+
+            move = null;
+        }
+
+        if (move) {
+
+            history.push(previousPosition);
+
+            selectedSquare = null;
+
+            // Computer responds only in computer mode.
+
+            if (
+                mode === "computer" &&
+                game.turn() === "b" &&
+                !game.game_over()
+            ) {
+
+                computerThinking = true;
+
+                const currentToken = gameToken;
+
+                createBoard();
+
+                setTimeout(() => {
+
+                    if (currentToken === gameToken) {
+                        computerMove();
+                    }
+
+                }, 400);
+            }
+
+        } else {
+
+            if (piece && piece.color === game.turn()) {
+                selectedSquare = square;
+            } else {
+                selectedSquare = null;
+            }
+        }
+    }
+
+    createBoard();
+}
+
+
+// =====================================
+// 4. POSITION EVALUATION
+// =====================================
+
+function evaluatePosition() {
+
+    if (game.in_checkmate()) {
+
+        return game.turn() === "b"
+            ? -100000
+            : 100000;
+    }
+
+    if (game.in_draw()) {
+        return 0;
+    }
+
+    let score = 0;
+
+    const position = game.board();
+
+    for (let row = 0; row < 8; row++) {
+
+        for (let col = 0; col < 8; col++) {
+
+            const piece = position[row][col];
+
+            if (!piece) continue;
+
+            let value = pieceValues[piece.type];
+
+            // Pawn advancement bonus
+
+            if (piece.type === "p") {
+
+                value += piece.color === "b"
+                    ? (row - 1) * 5
+                    : (6 - row) * 5;
+            }
+
+            // Center control bonus
+
+            if (
+                (piece.type === "n" ||
+                 piece.type === "b") &&
+                row >= 2 && row <= 5 &&
+                col >= 2 && col <= 5
+            ) {
+
+                value += 20;
+            }
+
+            score += piece.color === "b"
+                ? value
+                : -value;
+        }
+    }
+
+    return score;
+}
+
+
+// =====================================
+// 5. MOVE ORDERING
+// =====================================
+
+function orderedMoves() {
+
+    const moves = game.moves({
+        verbose: true
+    });
+
+    moves.sort((a, b) => {
+
+        const scoreA = a.captured
+            ? pieceValues[a.captured] -
+              pieceValues[a.piece] / 10
+            : 0;
+
+        const scoreB = b.captured
+            ? pieceValues[b.captured] -
+              pieceValues[b.piece] / 10
+            : 0;
+
+        return scoreB - scoreA;
+    });
+
+    return moves;
+}
+
+
+// =====================================
+// 6. MINIMAX ALGORITHM
+// =====================================
+
+function minimax(depth, alpha, beta) {
+
+    if (depth === 0 || game.game_over()) {
+        return evaluatePosition();
+    }
+
+    const moves = orderedMoves();
+
+    if (game.turn() === "b") {
+
+        let bestScore = -Infinity;
+
+        for (const move of moves) {
+
+            game.move({
+                from: move.from,
+                to: move.to,
+                promotion: move.promotion || "q"
+            });
+
+            const score = minimax(
+                depth - 1,
+                alpha,
+                beta
+            );
+
+            game.undo();
+
+            bestScore = Math.max(bestScore, score);
+
+            alpha = Math.max(alpha, bestScore);
+
+            if (beta <= alpha) {
+                break;
+            }
+        }
+
+        return bestScore;
+
+    } else {
+
+        let bestScore = Infinity;
+
+        for (const move of moves) {
+
+            game.move({
+                from: move.from,
+                to: move.to,
+                promotion: move.promotion || "q"
+            });
+
+            const score = minimax(
+                depth - 1,
+                alpha,
+                beta
+            );
+
+            game.undo();
+
+            bestScore = Math.min(bestScore, score);
+
+            beta = Math.min(beta, bestScore);
+
+            if (beta <= alpha) {
+                break;
+            }
+        }
+
+        return bestScore;
+    }
+}
+
+
+// =====================================
+// 7. COMPUTER AI
+// =====================================
+
+function getComputerMove() {
+
+    const level = Number(
+        document.getElementById("difficulty").value
+    );
+
+    const moves = orderedMoves();
+
+    if (moves.length === 0) {
+        return null;
+    }
+
+    // LEVEL 1 - RANDOM MOVE
+
+    if (level === 1) {
+
+        return moves[
+            Math.floor(Math.random() * moves.length)
+        ];
+    }
+
+    // LEVEL 2 - MATERIAL AWARE
+
+    if (level === 2) {
+
+        let bestMoves = [];
+        let bestScore = -Infinity;
+
+        for (const move of moves) {
+
+            game.move({
+                from: move.from,
+                to: move.to,
+                promotion: move.promotion || "q"
+            });
+
+            const score = evaluatePosition();
+
+            game.undo();
+
+            if (score > bestScore) {
+
+                bestScore = score;
+                bestMoves = [move];
+
+            } else if (score === bestScore) {
+
+                bestMoves.push(move);
+            }
+        }
+
+        return bestMoves[
+            Math.floor(Math.random() * bestMoves.length)
+        ];
+    }
+
+    // LEVEL 3 TO 6 - MINIMAX
+
+    const depths = {
+        3: 1,
+        4: 2,
+        5: 3,
+        6: 4
+    };
+
+    const depth = depths[level];
+
+    let bestMove = null;
+    let bestScore = -Infinity;
+    let alpha = -Infinity;
+    const beta = Infinity;
+
+    for (const move of moves) {
+
+        game.move({
+            from: move.from,
+            to: move.to,
+            promotion: move.promotion || "q"
+        });
+
+        const score = minimax(
+            depth - 1,
+            alpha,
+            beta
+        );
+
+        game.undo();
+
+        if (score > bestScore) {
+
+            bestScore = score;
+            bestMove = move;
+        }
+
+        alpha = Math.max(alpha, bestScore);
+    }
+
+    return bestMove;
+}
+
+
+// =====================================
+// 8. COMPUTER MOVEMENT
+// =====================================
+
+function computerMove() {
+
+    if (game.game_over() || game.turn() !== "b") {
+
+        computerThinking = false;
+        createBoard();
+        return;
+    }
+
+    const selectedMove = getComputerMove();
+
+    if (selectedMove) {
+
+        history.push(game.fen());
+
+        game.move({
+            from: selectedMove.from,
+            to: selectedMove.to,
+            promotion: selectedMove.promotion || "q"
+        });
+    }
+
+    computerThinking = false;
+
+    selectedSquare = null;
+
+    createBoard();
+}
+
+
+// =====================================
+// 9. GAME STATUS
+// =====================================
+
+function updateStatus() {
+
+    const mode =
+        document.getElementById("gameMode").value;
+
+    if (game.in_checkmate()) {
+
+        statusText.textContent =
+            (game.turn() === "w" ? "Black" : "White") +
+            " Wins! Checkmate!";
+
+    } else if (game.in_draw()) {
+
+        statusText.textContent = "Game Draw!";
+
+    } else if (computerThinking) {
+
+        statusText.textContent =
+            "Computer is thinking...";
+
+    } else if (game.in_check()) {
+
+        statusText.textContent =
+            (game.turn() === "w" ? "White" : "Black") +
+            " is in Check!";
+
+    } else if (mode === "twoPlayer") {
+
+        statusText.textContent =
+            game.turn() === "w"
+                ? "Player 1 - White's Turn"
+                : "Player 2 - Black's Turn";
+
+    } else {
+
+        statusText.textContent =
+            game.turn() === "w"
+                ? "Your Turn (White)"
+                : "Computer's Turn (Black)";
+    }
+
+    document.getElementById("moveInfo").textContent =
+        "Moves: " + Math.floor(game.history().length / 2) +
+        " | Total turns: " + game.history().length;
+}
+
+
+// =====================================
+// 10. CHANGE GAME MODE
+// =====================================
+
+function changeMode() {
+
+    const mode =
+        document.getElementById("gameMode").value;
+
+    const difficulty =
+        document.getElementById("difficulty");
+
+    const playerInfo =
+        document.getElementById("playerInfo");
+
+    if (mode === "twoPlayer") {
+
+        difficulty.disabled = true;
+
+        playerInfo.textContent =
+            "Player 1: White ♔ | Player 2: Black ♚";
+
+    } else {
+
+        difficulty.disabled = false;
+
+        playerInfo.textContent =
+            "You: White ♔ | Computer: Black ♚";
+    }
+
+    restartGame();
+}
+
+
+// =====================================
+// 11. CHANGE AI LEVEL
+// =====================================
+
+function changeDifficulty() {
+
+    const level = Number(
+        document.getElementById("difficulty").value
+    );
+
+    const descriptions = {
+
+        1: "Very Easy - Random Moves",
+
+        2: "Easy - Material Aware",
+
+        3: "Medium - Basic Minimax",
+
+        4: "Hard - Minimax Depth 2",
+
+        5: "Expert - Minimax Depth 3",
+
+        6: "Master - Minimax Depth 4"
+    };
+
+    document.getElementById("levelInfo").textContent =
+        descriptions[level];
+}
+
+
+// =====================================
+// 12. UNDO MOVES
+// =====================================
+
+function undoMove() {
+
+    if (computerThinking || history.length === 0) {
+        return;
+    }
+
+    const mode =
+        document.getElementById("gameMode").value;
+
+    // Two-player mode: undo one move.
+    // Computer mode: undo player's and computer's moves.
+
+    const count = mode === "twoPlayer"
+        ? 1
+        : Math.min(2, history.length);
+
+    const previousPosition =
+        history[history.length - count];
+
+    history.splice(-count, count);
+
+    game.load(previousPosition);
+
+    selectedSquare = null;
+
+    createBoard();
+}
+
+
+// =====================================
+// 13. RESTART GAME
+// =====================================
+
+function restartGame() {
+
+    gameToken++;
+
+    game.reset();
+
+    history = [];
+
+    selectedSquare = null;
+
+    computerThinking = false;
+
+    createBoard();
+}
+
+
+// =====================================
+// 14. START APPLICATION
+// =====================================
+
+changeMode();
+
+changeDifficulty();
+
+createBoard();
+
+</script>
+
+</body>
+  </html>
